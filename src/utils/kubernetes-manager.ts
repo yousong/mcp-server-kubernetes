@@ -102,16 +102,27 @@ export class KubernetesManager {
   }
 
   /**
-   * A very simple test to check if the application is running inside a Kubernetes cluster
+   * Always returns false.
+   *
+   * Previously this checked for /var/run/secrets/kubernetes.io/serviceaccount/token,
+   * but that file is auto-mounted into ALL pods (including sidecars), so the check
+   * was a false positive. When it returned true, loadFromCluster() was called, which
+   * relies on KUBERNETES_SERVICE_HOST/PORT env vars — these are NOT set in sidecar
+   * containers, resulting in "https://undefined:undefined" as the API server URL.
+   *
+   * By always returning false, we skip in-cluster auto-detection and fall through
+   * to explicit kubeconfig sources (KUBECONFIG env, KUBECONFIG_PATH, etc.).
    */
   private isRunningInCluster(): boolean {
-    const serviceAccountPath =
-      "/var/run/secrets/kubernetes.io/serviceaccount/token";
-    try {
-      return fs.existsSync(serviceAccountPath);
-    } catch {
-      return false;
-    }
+    process.stderr.write(
+      "[kubernetes-manager] isRunningInCluster() forced to false — " +
+      "in-cluster auto-detection is disabled because service account tokens " +
+      "are mounted in all pods (including sidecars), causing false positives. " +
+      "When loadFromCluster() was used, KUBERNETES_SERVICE_HOST/PORT were " +
+      "undefined, producing 'https://undefined:undefined' as the API server URL. " +
+      "Kubeconfig must be provided via KUBECONFIG, KUBECONFIG_PATH, or similar env vars.\n"
+    );
+    return false;
   }
 
   /**
